@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import PROJECT_ROOT
+from app.services.local_analysis import local_analysis_available
 from app.services.device_driver_inventory import device_driver_inventory_service
 
 
@@ -1057,6 +1058,9 @@ class DeviceCveAnalysisService:
         return payload
 
     def analyze(self) -> Dict[str, Any]:
+        allowed, reason = local_analysis_available(getattr(self, "scripts", {}).get("nvd"))
+        if not allowed:
+            raise CveAnalysisUnavailable(reason)
         if not self._analysis_lock.acquire(blocking=False):
             raise CveAnalysisInProgress("A CVE analysis is already running for this backend.")
         try:

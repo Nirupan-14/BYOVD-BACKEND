@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from app.config import PROJECT_ROOT
+from app.services.dashboard_data_service import dashboard_data_service
+from app.services.local_analysis import local_analysis_available
 
 
 DATA_SOURCE = "Windows CIM Win32_SystemDriver with local file metadata"
@@ -388,6 +390,9 @@ class DeviceDriverInventoryService:
         (run_dir / "logs" / f"{label}.stderr.log").write_text(stderr or "", encoding="utf-8")
 
     def scan_now(self) -> Dict[str, Any]:
+        allowed, reason = local_analysis_available(self.project_root / "driver-discovery" / "main.py")
+        if not allowed:
+            raise DriverInventoryUnavailable(reason)
         if self.platform_name != "win32":
             raise DriverInventoryUnavailable(
                 "Local Windows driver discovery is unavailable because the backend is not running on Windows."

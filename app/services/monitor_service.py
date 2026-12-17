@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from monitoring.config import MonitorConfig
 from monitoring.monitor_engine import MonitorEngine, RunLockError, _pid_is_alive, run_lock_is_active
+from app.services.local_analysis import local_analysis_available
 
 
 logger = logging.getLogger(__name__)
@@ -648,8 +649,22 @@ class MonitorService:
                 "alert_evaluation_updated_at": self._alert_evaluation_updated_at,
             }
 
+    def _local_execution_issue(self) -> str | None:
+        # Prevent cloud/partial deployments from running local research-engine stages.
+        # On Windows, allow the engine to report missing-script failures per stage.
+        from app.config import APP_ENV
+        if APP_ENV not in {"production", "staging", "cloud"}:
+            return None
+        missing = [s.name for s in self.config.stages if not Path(s.script).exists()]
+        if missing:
+            return "Monitoring pipeline scripts are unavailable on this host. Use a Windows agent to run scans and submit results."
+        return None
+
     def start(self) -> Dict[str, Any]:
         with self._lock:
+            issue = self._local_execution_issue()
+            if issue:
+                return {"ok": False, "message": issue, **self.status()}
             if self._stop_in_progress:
                 return {"ok": False, "message": "Monitoring is still stopping; retry after the worker exits.", **self.status()}
             if self._is_thread_alive():
@@ -683,6 +698,10 @@ class MonitorService:
             message = "Automatic monitoring startup is only supported on Windows."
             logger.warning(message)
             return {"ok": False, "message": message, **self.status()}
+        issue = self._local_execution_issue()
+        if issue:
+            logger.warning("Automatic monitoring startup blocked: %s", issue)
+            return {"ok": False, "message": issue, **self.status()}
         return self.start()
 
     def stop(self) -> Dict[str, Any]:
@@ -763,6 +782,9 @@ class MonitorService:
     def run_once(self) -> Dict[str, Any]:
         """Trigger an immediate scan in background (no overlap)."""
         with self._lock:
+            issue = self._local_execution_issue()
+            if issue:
+                return {"ok": False, "message": issue, **self.status()}
             if self._is_thread_alive() or self._scheduler_state != "stopped":
                 return {"ok": False, "message": "Continuous monitoring is active. Use Pause/Stop or wait for the current scheduled scan.", **self.status()}
             if self._stop_in_progress:

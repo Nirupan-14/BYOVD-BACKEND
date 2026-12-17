@@ -7,6 +7,10 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import CORS_ORIGINS, PROJECT_ROOT
 from app.routes import ai, blocklist, cves, drivers, evidence, overview, reports, risk, data_status, monitor, comparisons, alerts, integrations, siem
+try:
+    from app.routes import agent
+except Exception:  # optional during partial installs
+    agent = None
 from app.services.data_loader import store
 from app.services.monitor_service import monitor_service
 from app.services.dashboard_data_service import dashboard_data_service
@@ -77,3 +81,7 @@ app.include_router(comparisons.router, prefix="/api", tags=["monitor"])
 app.include_router(alerts.router, prefix="/api", tags=["alerts"])
 app.include_router(integrations.router, prefix="/api", tags=["integrations"])
 app.include_router(siem.router, prefix="/api", tags=["siem"])
+
+if agent is not None:
+    app.include_router(agent.router, prefix="/api", tags=["agent"])
+

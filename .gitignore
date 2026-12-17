@@ -13,3 +13,18 @@ venv/
 
 # Runtime files
 *.log
+
+# Backend runtime state / agent ingestion
+monitoring/runs/
+monitoring/state/
+monitoring/device-inventory/
+data/agent-ingest/
+data/runtime/
+*.log
+*.lock
+.env.local
+.env.*.local
+.python-version.local
+
+# OS
+.DS_Store

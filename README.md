@@ -114,3 +114,50 @@ The Driver Inventory page is separate from those shared research snapshots. On W
 The Microsoft Blocklist page analyzes only that device's latest successful inventory. Each analysis attempt, input snapshot, results, and history manifest is stored under `monitoring/device-inventory/<device-id>/blocklist/`; the canonical research CSVs and Microsoft policy XML are read-only inputs. A failed analysis is retained in history without replacing the latest successful analysis. Results are marked stale when their associated inventory scan is no longer the device's latest successful scan. A hash match indicates policy evidence only and does not establish that a driver is exploitable or currently vulnerable.
 
 The NVD / CVE Analysis page likewise uses only the current device's latest successful inventory. Each run's inventory snapshot, intermediate validation outputs, logs, detailed results, driver search outcomes, and manifest are stored under `monitoring/device-inventory/<device-id>/cve-analysis/`. Coverage accounting version 2 stores one stable `<inventory_scan_id>:<row_index>` outcome for every inventory row, even when identities repeat, plus a separate status/source/result count for every term associated with that row. The mutually exclusive row outcomes reconcile to the inventory row count; metadata completeness and hash availability are separately reported attributes and may overlap those row outcomes. Failed attempts do not replace the latest successful run, and prior results are marked stale when a new inventory scan completes. Older manifests have no row-level outcomes and cannot be reconstructed from their identity-level totals; the dashboard labels their detailed coverage as unavailable until the analysis is rerun. NVD search-response and CVE-record caches are shared because they contain NVD source data keyed by search term or CVE ID; device-specific matches and results remain isolated. These existing caches have no automatic expiry, so cached NVD source data may not include later NVD updates. The NVD analyzer prioritizes cached terms and allows up to 120 unique search terms by default; `BYOVD_NVD_MAX_UNIQUE_SEARCH_TERMS` changes this limit, and `0` removes the term-count cap. Fresh NVD HTTP attempts, including retries, are separately capped at 60 per analysis by default; `BYOVD_NVD_MAX_NETWORK_REQUESTS` changes this bound, and `0` makes the run cache-only. The existing NVD rate limiting remains in force, so uncached searches may take time. Cache hits are successful searches but are not fresh NVD requests; per-term outcomes record whether results came from cache or NVD. Configure `NVD_API_KEY` only in the backend environment (for example `backend/.env`); it is never sent to the dashboard. CVE keyword, product, or component evidence is not a vulnerability confirmation, and the pipeline keeps `ConfirmedVulnerable` set to `NO`.
+
+---
+
+## Self-contained BYOVD-BACKEND (Render / standalone)
+
+This repository is now self-contained for cloud deployment:
+
+- `app/` — FastAPI application, routes, schemas, services.
+- `monitoring/` — backend-owned monitoring configuration/engine package (no device runtime data is committed).
+- `data/research/` — read-only canonical research CSV snapshots used when the research engine checkout is not mounted.
+- `data/agent-ingest/` — runtime-only storage for results submitted by a Windows agent (gitignored).
+- `tests/` — backend tests.
+
+### Local startup (Mac/Linux; read-only cloud mode)
+
+```bash
+cd "/Users/thenushan/Desktop/BYOVD-Research final/BYOVD-Research/backend"
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+### Render
+
+- Build: `pip install -r requirements.txt`
+- Start: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- Python: 3.12
+
+Required/minimum environment variables for Render:
+
+- `APP_ENV=production`
+- `CORS_ORIGINS=https://your-dashboard-domain`
+- `AI_PROVIDER=disabled` (or configure `AI_API_KEY` only via Render env)
+- `BYOVD_MONITOR_AUTOSTART=false`
+- `BYOVD_LOCAL_ANALYSIS_ENABLED=false`
+- `BYOVD_API_KEY=<strong random key>` (dashboard must send `X-BYOVD-API-KEY`; optional but recommended)
+- `BYOVD_AGENT_TOKEN=<strong random token>` (needed for Windows-agent ingestion)
+
+### Windows agent boundary
+
+The hosted backend must never run Windows driver discovery or metadata collection. On a trusted Windows machine, run the BYOVD-Research engine locally and POST sanitized results to:
+
+- `POST /api/agent/ingest/inventory` — header `X-BYOVD-AGENT-TOKEN`, body `{device, scan, drivers, warnings, errors}`.
+- `POST /api/agent/ingest/analysis` — header `X-BYOVD-AGENT-TOKEN`, body `{device, analysis_kind, run, result}`.
+- `GET /api/agent/status` — header `X-BYOVD-AGENT-TOKEN`.
+
+Agent data is stored under `data/agent-ingest/` in the backend and is gitignored.

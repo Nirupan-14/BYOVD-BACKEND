@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import PROJECT_ROOT
 from app.services.device_driver_inventory import device_driver_inventory_service
+from app.services.local_analysis import local_analysis_available
 
 
 logger = logging.getLogger(__name__)
@@ -321,6 +322,9 @@ class DeviceBlocklistAnalysisService:
         return manifest
 
     def analyze(self) -> Dict[str, Any]:
+        allowed, reason = local_analysis_available(self.analyzer_script)
+        if not allowed:
+            raise BlocklistUnavailable(reason)
         if not self._analysis_lock.acquire(blocking=False):
             raise BlocklistAnalysisInProgress("A blocklist analysis is already running for this backend.")
         try:

@@ -15,25 +15,69 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 # Load backend/.env if present (keeps secrets out of source code).
 load_dotenv(BACKEND_DIR / ".env")
 
-PROJECT_ROOT = Path(os.getenv("BYOVD_PROJECT_ROOT", BACKEND_DIR.parent)).resolve()
 
-DATA_SOURCES = {
-    "drivers": Path(os.getenv("BYOVD_DRIVERS_CSV", PROJECT_ROOT / "vulnerability-analysis/metadata/output/drivers_enriched.csv")),
-    "drivers_enriched": Path(os.getenv("BYOVD_DRIVERS_ENRICHED_CSV", PROJECT_ROOT / "vulnerability-analysis/metadata/output/drivers_enriched.csv")),
-    "blocklist": Path(os.getenv("BYOVD_BLOCKLIST_CSV", PROJECT_ROOT / "vulnerability-analysis/microsoft-blocklist/output/blocklist_results.csv")),
-    "nvd": Path(os.getenv("BYOVD_NVD_CSV", PROJECT_ROOT / "vulnerability-analysis/nvd-analysis/output/nvd_results.csv")),
-    "validated_cve": Path(os.getenv("BYOVD_VALIDATED_CVE_CSV", PROJECT_ROOT / "vulnerability-analysis/cve-validation/output/validated_cve_results.csv")),
-    "applicability": Path(os.getenv("BYOVD_APPLICABILITY_CSV", PROJECT_ROOT / "vulnerability-analysis/cve-validation/output/applicability_results.csv")),
-    "cve_evidence": Path(os.getenv("BYOVD_CVE_EVIDENCE_CSV", PROJECT_ROOT / "vulnerability-analysis/cve-validation/output/cve_evidence_results.csv")),
-    "driver_level": Path(os.getenv("BYOVD_DRIVER_LEVEL_CSV", PROJECT_ROOT / "vulnerability-analysis/cve-validation/output/driver_level_results.csv")),
-    "non_driver": Path(os.getenv("BYOVD_NON_DRIVER_CSV", PROJECT_ROOT / "vulnerability-analysis/cve-validation/output/candidate_review.csv")),
-    "excluded_candidates": Path(os.getenv("BYOVD_CANDIDATE_REVIEW_EXCLUDED_CSV", PROJECT_ROOT / "vulnerability-analysis/cve-validation/output/excluded_keyword_noise.csv")),
-    "applicability_summary": Path(os.getenv("BYOVD_APPLICABILITY_SUMMARY_CSV", PROJECT_ROOT / "vulnerability-analysis/cve-validation/output/applicability_summary.csv")),
-    "duplicate_driver_cve_records": Path(os.getenv("BYOVD_APPLICABILITY_DUPLICATES_CSV", PROJECT_ROOT / "vulnerability-analysis/cve-validation/output/duplicate_driver_cve_records.csv")),
-    "risk": Path(os.getenv("BYOVD_RISK_CSV", PROJECT_ROOT / "vulnerability-analysis/risk-assessment/output/driver_risk_assessment.csv")),
-    # Missing-hash records are derived from the driver inventory (no separate generated CSV required).
-    "missing_hashes": Path(os.getenv("BYOVD_MISSING_HASHES_CSV", PROJECT_ROOT / "vulnerability-analysis/metadata/output/drivers_enriched.csv")),
+def _env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+# Research-engine root (scripts + canonical CSVs). Defaults to the monorepo root when
+# this backend lives inside BYOVD-Research; can point to a Windows agent checkout.
+PROJECT_ROOT = Path(os.getenv("BYOVD_PROJECT_ROOT", str(BACKEND_DIR.parent))).resolve()
+
+# Packaged read-only CSV snapshots for standalone/cloud deployment.
+RESEARCH_DATA_DIR = Path(os.getenv("BYOVD_RESEARCH_DATA_DIR", str(BACKEND_DIR / "data" / "research"))).resolve()
+_RESEARCH_LAYOUT = {
+    "drivers": "metadata/output/drivers_enriched.csv",
+    "drivers_enriched": "metadata/output/drivers_enriched.csv",
+    "blocklist": "microsoft-blocklist/output/blocklist_results.csv",
+    "nvd": "nvd-analysis/output/nvd_results.csv",
+    "validated_cve": "cve-validation/output/validated_cve_results.csv",
+    "applicability": "cve-validation/output/applicability_results.csv",
+    "cve_evidence": "cve-validation/output/cve_evidence_results.csv",
+    "driver_level": "cve-validation/output/driver_level_results.csv",
+    "non_driver": "cve-validation/output/candidate_review.csv",
+    "excluded_candidates": "cve-validation/output/excluded_keyword_noise.csv",
+    "applicability_summary": "cve-validation/output/applicability_summary.csv",
+    "duplicate_driver_cve_records": "cve-validation/output/duplicate_driver_cve_records.csv",
+    "risk": "risk-assessment/output/driver_risk_assessment.csv",
+    "missing_hashes": "metadata/output/drivers_enriched.csv",
 }
+_ENV_DATA_KEYS = {
+    "drivers": "BYOVD_DRIVERS_CSV",
+    "drivers_enriched": "BYOVD_DRIVERS_ENRICHED_CSV",
+    "blocklist": "BYOVD_BLOCKLIST_CSV",
+    "nvd": "BYOVD_NVD_CSV",
+    "validated_cve": "BYOVD_VALIDATED_CVE_CSV",
+    "applicability": "BYOVD_APPLICABILITY_CSV",
+    "cve_evidence": "BYOVD_CVE_EVIDENCE_CSV",
+    "driver_level": "BYOVD_DRIVER_LEVEL_CSV",
+    "non_driver": "BYOVD_NON_DRIVER_CSV",
+    "excluded_candidates": "BYOVD_CANDIDATE_REVIEW_EXCLUDED_CSV",
+    "applicability_summary": "BYOVD_APPLICABILITY_SUMMARY_CSV",
+    "duplicate_driver_cve_records": "BYOVD_APPLICABILITY_DUPLICATES_CSV",
+    "risk": "BYOVD_RISK_CSV",
+    "missing_hashes": "BYOVD_MISSING_HASHES_CSV",
+}
+
+
+def _resolve_data_source(key: str) -> Path:
+    explicit = os.getenv(_ENV_DATA_KEYS[key])
+    if explicit:
+        return Path(explicit).resolve()
+    project_candidate = (PROJECT_ROOT / "vulnerability-analysis" / _RESEARCH_LAYOUT[key]).resolve()
+    packaged_candidate = (RESEARCH_DATA_DIR / _RESEARCH_LAYOUT[key]).resolve()
+    if project_candidate.exists():
+        return project_candidate
+    if packaged_candidate.exists():
+        return packaged_candidate
+    # Default to project path so status surfaces the expected canonical location.
+    return project_candidate
+
+
+DATA_SOURCES = {key: _resolve_data_source(key) for key in _RESEARCH_LAYOUT}
 
 # Human-readable names shown in API status responses
 SOURCE_LABELS = {
@@ -54,6 +98,17 @@ SOURCE_LABELS = {
 }
 
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if o.strip()]
+
+# Deployment / safety controls
+APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
+# Local Windows analysis (driver discovery / local pipeline scripts) is opt-in and never
+# auto-run on cloud. Render/Linux stays read-only unless explicitly configured.
+LOCAL_ANALYSIS_ENABLED = _env_bool("BYOVD_LOCAL_ANALYSIS_ENABLED", False)
+# Optional read protection for sensitive endpoints (inventory/monitoring/alerts/integrations).
+# Leave unset for local-dev dashboard compatibility; set in cloud deployments.
+API_READ_KEY = (os.getenv("BYOVD_API_KEY") or "").strip()
+# Shared secret for Windows-agent result ingestion. Required for agent submission endpoints.
+AGENT_INGEST_KEY = (os.getenv("BYOVD_AGENT_TOKEN") or os.getenv("BYOVD_AGENT_API_KEY") or "").strip()
 
 # AI assistant (Groq / OpenAI-compatible). Key is read from environment only.
 AI_PROVIDER = os.getenv("AI_PROVIDER", "groq").strip().lower()
