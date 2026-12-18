@@ -8,7 +8,12 @@ from typing import Dict, List
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
-PROJECT_ROOT = Path(os.getenv("BYOVD_PROJECT_ROOT", str(BACKEND_DIR.parent))).resolve()
+# Backend is the self-contained runtime root.
+PROJECT_ROOT = Path(os.getenv("BYOVD_PROJECT_ROOT", str(BACKEND_DIR))).resolve()
+# Bundled research engine scripts/assets (copied into backend).
+RESEARCH_ENGINE_ROOT = Path(
+    os.getenv("BYOVD_RESEARCH_ENGINE_ROOT", str(BACKEND_DIR / "app" / "research_engine"))
+).resolve()
 # Monitoring runtime state is backend-local by default (self-contained deploys).
 # Point BYOVD_MONITORING_DIR to an external path only for explicit local/agent setups.
 MONITORING_DIR = Path(os.getenv("BYOVD_MONITORING_DIR", str(BACKEND_DIR / "monitoring"))).resolve()
@@ -31,66 +36,66 @@ class StageDefinition:
     description: str = ""
 
 
-def default_stages(project_root: Path = PROJECT_ROOT) -> List[StageDefinition]:
+def default_stages(engine_root: Path = RESEARCH_ENGINE_ROOT) -> List[StageDefinition]:
     """Canonical pipeline order (reuses existing scripts; no duplicates)."""
     return [
         StageDefinition(
             name="driver_discovery",
-            script=project_root / "driver-discovery" / "main.py",
+            script=engine_root / "driver-discovery" / "main.py",
             windows_only=True,
             description="Discover Windows system drivers and export driver inventory CSV.",
         ),
         StageDefinition(
             name="metadata_collection",
-            script=project_root / "vulnerability-analysis" / "metadata" / "metadata_collector.py",
+            script=engine_root / "vulnerability-analysis" / "metadata" / "metadata_collector.py",
             windows_only=True,
             description="Collect SHA256/signature/file metadata for discovered drivers.",
         ),
         StageDefinition(
             name="microsoft_blocklist",
-            script=project_root / "vulnerability-analysis" / "microsoft-blocklist" / "blocklist_analyzer.py",
+            script=engine_root / "vulnerability-analysis" / "microsoft-blocklist" / "blocklist_analyzer.py",
             windows_only=False,
             description="Compare driver hashes against Microsoft vulnerable driver blocklist policy.",
         ),
         StageDefinition(
             name="nvd_analysis",
-            script=project_root / "vulnerability-analysis" / "nvd-analysis" / "nvd_analyzer.py",
+            script=engine_root / "vulnerability-analysis" / "nvd-analysis" / "nvd_analyzer.py",
             windows_only=False,
             description="Query NVD for potential CVE matches (keyword-based, read-only).",
         ),
         StageDefinition(
             name="cve_validation",
-            script=project_root / "vulnerability-analysis" / "cve-validation" / "cve_validator.py",
+            script=engine_root / "vulnerability-analysis" / "cve-validation" / "cve_validator.py",
             windows_only=False,
             description="Validate/normalize CVE records.",
         ),
         StageDefinition(
             name="applicability_analysis",
-            script=project_root / "vulnerability-analysis" / "cve-validation" / "applicability_analyzer.py",
+            script=engine_root / "vulnerability-analysis" / "cve-validation" / "applicability_analyzer.py",
             windows_only=False,
             description="Assess CVE applicability signals and evidence.",
         ),
         StageDefinition(
             name="candidate_review",
-            script=project_root / "vulnerability-analysis" / "cve-validation" / "candidate_review.py",
+            script=engine_root / "vulnerability-analysis" / "cve-validation" / "candidate_review.py",
             windows_only=False,
             description="Filter/triage candidate CVE-driver records for review.",
         ),
         StageDefinition(
             name="cve_evidence_verification",
-            script=project_root / "vulnerability-analysis" / "cve-validation" / "cve_evidence_verifier.py",
+            script=engine_root / "vulnerability-analysis" / "cve-validation" / "cve_evidence_verifier.py",
             windows_only=False,
             description="Verify NVD/CVE evidence for candidate records.",
         ),
         StageDefinition(
             name="driver_level_verification",
-            script=project_root / "vulnerability-analysis" / "cve-validation" / "driver_level_verifier.py",
+            script=engine_root / "vulnerability-analysis" / "cve-validation" / "driver_level_verifier.py",
             windows_only=False,
             description="Produce driver-level CVE evidence results.",
         ),
         StageDefinition(
             name="risk_assessment",
-            script=project_root / "vulnerability-analysis" / "risk-assessment" / "risk_engine.py",
+            script=engine_root / "vulnerability-analysis" / "risk-assessment" / "risk_engine.py",
             windows_only=False,
             description="Compute evidence-based risk prioritisation output.",
         ),
@@ -120,6 +125,7 @@ class MonitorConfig:
     @classmethod
     def from_env(cls) -> "MonitorConfig":
         project_root = Path(os.getenv("BYOVD_PROJECT_ROOT", str(PROJECT_ROOT))).resolve()
+        engine_root = Path(os.getenv("BYOVD_RESEARCH_ENGINE_ROOT", str(RESEARCH_ENGINE_ROOT))).resolve()
         monitoring_dir = Path(os.getenv("BYOVD_MONITORING_DIR", str(MONITORING_DIR))).resolve()
         state_dir = monitoring_dir / "state"
         interval = int(os.getenv("BYOVD_MONITOR_INTERVAL_SECONDS", str(DEFAULT_INTERVAL_SECONDS)))
@@ -138,7 +144,7 @@ class MonitorConfig:
             autostart_enabled=autostart_enabled,
             python_executable=sys.executable,
             platform=sys.platform,
-            stages=default_stages(project_root),
+            stages=default_stages(engine_root),
         )
 
     def ensure_dirs(self) -> None:

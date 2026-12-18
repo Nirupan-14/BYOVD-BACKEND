@@ -8,20 +8,20 @@ Read-only API that serves existing BYOVD research CSV outputs to the dashboard. 
 
 ## Setup (macOS)
 ```bash
-cd /path/to/BYOVD-Research
+cd /path/to/BYOVD-BACKEND
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r backend/requirements.txt
-python -m uvicorn app.main:app --reload --app-dir backend --port 8000
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 ## Setup (Windows PowerShell)
 ```powershell
-cd \path\to\BYOVD-Research
+cd C:\path\to\BYOVD-BACKEND
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r backend\requirements.txt
-python -m uvicorn app.main:app --reload --app-dir backend --port 8000
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 ### Windows automatic monitoring at sign-in
@@ -130,7 +130,7 @@ This repository is now self-contained for cloud deployment:
 ### Local startup (Mac/Linux; read-only cloud mode)
 
 ```bash
-cd "/Users/thenushan/Desktop/BYOVD-Research final/BYOVD-Research/backend"
+cd C:\path\to\BYOVD-BACKEND
 python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000

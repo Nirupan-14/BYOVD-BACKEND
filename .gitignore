@@ -28,3 +28,10 @@ data/runtime/
 
 # OS
 .DS_Store
+
+# Python generated files
+__pycache__/
+*.py[cod]
+
+# Local monitoring cache
+monitoring/cache/

@@ -13,7 +13,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.config import PROJECT_ROOT
+from app.config import PROJECT_ROOT, RESEARCH_ENGINE_ROOT
 from app.services.device_blocklist_analysis import (
     BlocklistRequestError,
     DeviceBlocklistAnalysisService,
@@ -35,13 +35,19 @@ DEVICE_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 CVE_ID_PATTERN = re.compile(r"^CVE-\d{4}-\d{4,}$", re.IGNORECASE)
-RISK_ENGINE_PATH = PROJECT_ROOT / "vulnerability-analysis" / "risk-assessment" / "risk_engine.py"
+RISK_ENGINE_PATH = RESEARCH_ENGINE_ROOT / "vulnerability-analysis" / "risk-assessment" / "risk_engine.py"
 
-_risk_engine_spec = importlib.util.spec_from_file_location("byovd_device_risk_engine", RISK_ENGINE_PATH)
-if _risk_engine_spec is None or _risk_engine_spec.loader is None:
-    raise RuntimeError("The existing BYOVD risk engine could not be loaded.")
-_risk_engine = importlib.util.module_from_spec(_risk_engine_spec)
-_risk_engine_spec.loader.exec_module(_risk_engine)
+_risk_engine = None
+_risk_engine_load_error: Optional[str] = None
+try:
+    _risk_engine_spec = importlib.util.spec_from_file_location("byovd_device_risk_engine", RISK_ENGINE_PATH)
+    if _risk_engine_spec is None or _risk_engine_spec.loader is None:
+        raise RuntimeError(f"Risk engine script not found: {RISK_ENGINE_PATH}")
+    _risk_engine = importlib.util.module_from_spec(_risk_engine_spec)
+    _risk_engine_spec.loader.exec_module(_risk_engine)
+except Exception as e:  # pragma: no cover - defensive for missing/partial deployments
+    _risk_engine_load_error = str(e)
+    logger.error("BYOVD risk engine unavailable: %s", _risk_engine_load_error)
 
 
 class EvidenceRiskError(RuntimeError):
@@ -1015,6 +1021,11 @@ class DeviceEvidenceRiskService:
                             "DriverLevelAssessment": "NVD_EVIDENCE_UNAVAILABLE",
                         })
 
+                if _risk_engine is None:
+                    raise RiskAssessmentUnavailable(
+                        "Risk engine is unavailable in this deployment. "
+                        f"Details: {_risk_engine_load_error or 'bundled risk_engine.py could not be loaded.'}"
+                    )
                 blocklist_rows = [dict(row) for row in blocklist_rows]
                 for row in blocklist_rows:
                     status = _clean(row.get("AnalysisStatus")).upper()

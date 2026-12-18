@@ -14,7 +14,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.config import PROJECT_ROOT
+from app.config import PROJECT_ROOT, RESEARCH_ENGINE_ROOT
 from app.services.device_driver_inventory import device_driver_inventory_service
 from app.services.local_analysis import local_analysis_available
 
@@ -117,11 +117,12 @@ class DeviceBlocklistAnalysisService:
     ) -> None:
         self.inventory_service = inventory_service or device_driver_inventory_service
         self.project_root = Path(project_root).resolve()
+        engine_root = RESEARCH_ENGINE_ROOT
         self.analyzer_script = Path(analyzer_script or (
-            PROJECT_ROOT / "vulnerability-analysis" / "microsoft-blocklist" / "blocklist_analyzer.py"
+            engine_root / "vulnerability-analysis" / "microsoft-blocklist" / "blocklist_analyzer.py"
         )).resolve()
         self.policy_xml = Path(policy_xml or (
-            PROJECT_ROOT / "vulnerability-analysis" / "microsoft-blocklist" / "source" / "DriverPolicy_Enforced.xml"
+            engine_root / "vulnerability-analysis" / "microsoft-blocklist" / "source" / "DriverPolicy_Enforced.xml"
         )).resolve()
         self.analysis_timeout = analysis_timeout
         self._analysis_lock = threading.Lock()

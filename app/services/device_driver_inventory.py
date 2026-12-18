@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from app.config import PROJECT_ROOT
+from app.config import PROJECT_ROOT, RESEARCH_ENGINE_ROOT
 from app.services.dashboard_data_service import dashboard_data_service
 from app.services.local_analysis import local_analysis_available
 
@@ -127,6 +127,7 @@ class DeviceDriverInventoryService:
         device_info_provider: Optional[Callable[[], Dict[str, str]]] = None,
     ) -> None:
         self.project_root = Path(project_root).resolve()
+        self.engine_root = RESEARCH_ENGINE_ROOT
         self.platform_name = platform_name or sys.platform
         self.device_info_provider = device_info_provider or _device_identity
         self._scan_lock = threading.Lock()
@@ -390,7 +391,7 @@ class DeviceDriverInventoryService:
         (run_dir / "logs" / f"{label}.stderr.log").write_text(stderr or "", encoding="utf-8")
 
     def scan_now(self) -> Dict[str, Any]:
-        allowed, reason = local_analysis_available(self.project_root / "driver-discovery" / "main.py")
+        allowed, reason = local_analysis_available(self.engine_root / "driver-discovery" / "main.py")
         if not allowed:
             raise DriverInventoryUnavailable(reason)
         if self.platform_name != "win32":
@@ -500,7 +501,7 @@ class DeviceDriverInventoryService:
                 "BYOVD_DISCOVERY_LOG_FILE": str(logs_dir / "driver_discovery.log"),
             })
             run_stage(
-                self.project_root / "driver-discovery" / "main.py",
+                self.engine_root / "driver-discovery" / "main.py",
                 "driver_discovery",
                 180,
                 environment,
@@ -520,7 +521,7 @@ class DeviceDriverInventoryService:
                 "BYOVD_METADATA_PROGRESS_FILE": str(logs_dir / "metadata_progress.json"),
             })
             run_stage(
-                self.project_root / "vulnerability-analysis" / "metadata" / "metadata_collector.py",
+                self.engine_root / "vulnerability-analysis" / "metadata" / "metadata_collector.py",
                 "metadata_collection",
                 1800,
                 environment,

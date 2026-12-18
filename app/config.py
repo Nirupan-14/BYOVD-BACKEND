@@ -23,9 +23,15 @@ def _env_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
-# Research-engine root (scripts + canonical CSVs). Defaults to the monorepo root when
-# this backend lives inside BYOVD-Research; can point to a Windows agent checkout.
-PROJECT_ROOT = Path(os.getenv("BYOVD_PROJECT_ROOT", str(BACKEND_DIR.parent))).resolve()
+# Backend runtime root. Defaults to the backend folder itself so the deployed backend
+# is self-contained. Can be overridden for local/agent setups.
+PROJECT_ROOT = Path(os.getenv("BYOVD_PROJECT_ROOT", str(BACKEND_DIR))).resolve()
+
+# Bundled research-engine scripts/assets shipped inside this backend repo.
+# This removes runtime dependency on the original BYOVD-Research checkout.
+RESEARCH_ENGINE_ROOT = Path(
+    os.getenv("BYOVD_RESEARCH_ENGINE_ROOT", str(BACKEND_DIR / "app" / "research_engine"))
+).resolve()
 
 # Packaged read-only CSV snapshots for standalone/cloud deployment.
 RESEARCH_DATA_DIR = Path(os.getenv("BYOVD_RESEARCH_DATA_DIR", str(BACKEND_DIR / "data" / "research"))).resolve()
@@ -68,13 +74,13 @@ def _resolve_data_source(key: str) -> Path:
     if explicit:
         return Path(explicit).resolve()
     project_candidate = (PROJECT_ROOT / "vulnerability-analysis" / _RESEARCH_LAYOUT[key]).resolve()
+    engine_candidate = (RESEARCH_ENGINE_ROOT / "vulnerability-analysis" / _RESEARCH_LAYOUT[key]).resolve()
     packaged_candidate = (RESEARCH_DATA_DIR / _RESEARCH_LAYOUT[key]).resolve()
-    if project_candidate.exists():
-        return project_candidate
-    if packaged_candidate.exists():
-        return packaged_candidate
-    # Default to project path so status surfaces the expected canonical location.
-    return project_candidate
+    for candidate in (project_candidate, engine_candidate, packaged_candidate):
+        if candidate.exists():
+            return candidate
+    # Default to packaged path for self-contained deployments; env overrides remain supported.
+    return packaged_candidate
 
 
 DATA_SOURCES = {key: _resolve_data_source(key) for key in _RESEARCH_LAYOUT}

@@ -14,7 +14,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.config import PROJECT_ROOT
+from app.config import PROJECT_ROOT, RESEARCH_ENGINE_ROOT
 from app.services.local_analysis import local_analysis_available
 from app.services.device_driver_inventory import device_driver_inventory_service
 
@@ -232,23 +232,25 @@ class DeviceCveAnalysisService:
     ) -> None:
         self.inventory_service = inventory_service or device_driver_inventory_service
         self.project_root = Path(project_root).resolve()
+        engine_root = RESEARCH_ENGINE_ROOT
         self.analysis_timeout = analysis_timeout
         self._analysis_lock = threading.Lock()
-        self.nvd_cache_dir = self.project_root / "vulnerability-analysis" / "nvd-analysis" / "cache"
+        # Keep caches backend-local and writable (also avoids writing into bundled package on Render).
+        self.nvd_cache_dir = self.project_root / "monitoring" / "cache" / "nvd-analysis"
         self.evidence_cache_dir = (
             self.project_root
-            / "vulnerability-analysis"
-            / "cve-validation"
+            / "monitoring"
             / "cache"
+            / "cve-validation"
             / "nvd_cve_records"
         )
         self.scripts = {
-            "nvd": self.project_root / "vulnerability-analysis" / "nvd-analysis" / "nvd_analyzer.py",
-            "validator": self.project_root / "vulnerability-analysis" / "cve-validation" / "cve_validator.py",
-            "applicability": self.project_root / "vulnerability-analysis" / "cve-validation" / "applicability_analyzer.py",
-            "candidate_review": self.project_root / "vulnerability-analysis" / "cve-validation" / "candidate_review.py",
-            "evidence": self.project_root / "vulnerability-analysis" / "cve-validation" / "cve_evidence_verifier.py",
-            "driver_level": self.project_root / "vulnerability-analysis" / "cve-validation" / "driver_level_verifier.py",
+            "nvd": engine_root / "vulnerability-analysis" / "nvd-analysis" / "nvd_analyzer.py",
+            "validator": engine_root / "vulnerability-analysis" / "cve-validation" / "cve_validator.py",
+            "applicability": engine_root / "vulnerability-analysis" / "cve-validation" / "applicability_analyzer.py",
+            "candidate_review": engine_root / "vulnerability-analysis" / "cve-validation" / "candidate_review.py",
+            "evidence": engine_root / "vulnerability-analysis" / "cve-validation" / "cve_evidence_verifier.py",
+            "driver_level": engine_root / "vulnerability-analysis" / "cve-validation" / "driver_level_verifier.py",
         }
 
     def _device_root(self, device_id: str) -> Path:

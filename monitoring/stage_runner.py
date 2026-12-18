@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List
 
-from .config import MonitorConfig
+from .config import MonitorConfig, default_stages
 
 
 # Output filenames (kept stable so existing scripts/formats stay compatible)
@@ -39,10 +39,10 @@ def ensure_run_layout(run_dir: Path) -> Dict[str, Path]:
 
 
 def canonical_cache_dirs(project_root: Path) -> Dict[str, Path]:
-    # Preserve existing caches (do not isolate or clear).
+    # Preserve existing caches (do not isolate or clear). Keep them backend-local for self-contained deploys.
     return {
-        "nvd_cache": project_root / "vulnerability-analysis" / "nvd-analysis" / "cache",
-        "evidence_cache": project_root / "vulnerability-analysis" / "cve-validation" / "cache" / "nvd_cve_records",
+        "nvd_cache": project_root / "monitoring" / "cache" / "nvd-analysis",
+        "evidence_cache": project_root / "monitoring" / "cache" / "cve-validation" / "nvd_cve_records",
     }
 
 
@@ -85,7 +85,7 @@ def stage_env_for(config: MonitorConfig, stage_name: str, run_dir: Path) -> Dict
     if stage_name == "microsoft_blocklist":
         env.update({
             "BYOVD_BLOCKLIST_INPUT_CSV": str(out / DRIVERS_ENRICHED_CSV),
-            "BYOVD_BLOCKLIST_POLICY_XML": str(pr / "vulnerability-analysis" / "microsoft-blocklist" / "source" / "DriverPolicy_Enforced.xml"),
+            "BYOVD_BLOCKLIST_POLICY_XML": str(pr / "app" / "research_engine" / "vulnerability-analysis" / "microsoft-blocklist" / "source" / "DriverPolicy_Enforced.xml"),
             "BYOVD_BLOCKLIST_OUTPUT_CSV": str(out / BLOCKLIST_CSV),
             "BYOVD_BLOCKLIST_LOG_FILE": str(logs / "blocklist_analysis.log"),
         })
@@ -159,19 +159,11 @@ def stage_env_for(config: MonitorConfig, stage_name: str, run_dir: Path) -> Dict
 
 
 def stage_command_and_env(config: MonitorConfig, stage_name: str, run_dir: Path) -> tuple[List[str], Dict[str, str]]:
-    """Return (command, env) for a known stage using existing script paths."""
-    script_map = {
-        "driver_discovery": config.project_root / "driver-discovery" / "main.py",
-        "metadata_collection": config.project_root / "vulnerability-analysis" / "metadata" / "metadata_collector.py",
-        "microsoft_blocklist": config.project_root / "vulnerability-analysis" / "microsoft-blocklist" / "blocklist_analyzer.py",
-        "nvd_analysis": config.project_root / "vulnerability-analysis" / "nvd-analysis" / "nvd_analyzer.py",
-        "cve_validation": config.project_root / "vulnerability-analysis" / "cve-validation" / "cve_validator.py",
-        "applicability_analysis": config.project_root / "vulnerability-analysis" / "cve-validation" / "applicability_analyzer.py",
-        "candidate_review": config.project_root / "vulnerability-analysis" / "cve-validation" / "candidate_review.py",
-        "cve_evidence_verification": config.project_root / "vulnerability-analysis" / "cve-validation" / "cve_evidence_verifier.py",
-        "driver_level_verification": config.project_root / "vulnerability-analysis" / "cve-validation" / "driver_level_verifier.py",
-        "risk_assessment": config.project_root / "vulnerability-analysis" / "risk-assessment" / "risk_engine.py",
-    }
+    """Return (command, env) for a known stage using configured stage script paths."""
+    script_map = {stage.name: stage.script for stage in (config.stages or [])}
+    if stage_name not in script_map:
+        # Fallback to default bundled scripts when a custom config omitted a stage.
+        script_map = {stage.name: stage.script for stage in default_stages()}
     if stage_name not in script_map:
         raise ValueError(f"Unknown monitoring stage: {stage_name}")
     return [config.python_executable, str(script_map[stage_name])], stage_env_for(config, stage_name, run_dir)
